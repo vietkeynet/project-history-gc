@@ -5,7 +5,11 @@ import subprocess
 import stat
 from pathlib import Path
 
-def purge_sessions(db, directory, *, apply=False):
+def purge_sessions(db, directory, *, apply=False, cfg=None):
+ if cfg is not None:
+  from config import protected_target
+  if protected_target(directory,cfg): raise ValueError("configured protected directory")
+  if apply: raise RuntimeError("configured mode is audit-only")
  if not directory.startswith('/') or os.path.normpath(directory)!=directory or directory in ('/','/tmp','/home/example','/data','/mnt','/mnt/project-storage') or directory.startswith(('/data/','/tmp/')):
   raise ValueError('protected directory')
  db.execute('pragma foreign_keys=on')

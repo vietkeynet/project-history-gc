@@ -10,4 +10,4 @@ jobs:
           python-version: '3.12'
       - run: |
           python -m compileall -q src
-          for f in selective codex_plan omp_plan claude_plan transaction_journal lifecycle_lock test_crash test_codex_integration test_omp_fts test_config; do python src/$f.py || exit 1; done
+          for f in selective codex_plan omp_plan claude_plan transaction_journal lifecycle_lock test_crash test_codex_integration test_omp_fts test_config test_discovery; do python src/$f.py || exit 1; done
