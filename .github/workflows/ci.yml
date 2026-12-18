@@ -1,0 +1,13 @@
+name: Synthetic tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m compileall -q src
+          for f in selective codex_plan omp_plan claude_plan transaction_journal lifecycle_lock test_crash test_codex_integration test_omp_fts; do python src/$f.py || exit 1; done

@@ -1,0 +1,10 @@
+[Unit]
+Description=Project history audit (customize user and paths)
+[Service]
+Type=oneshot
+User=example
+ExecStart=/usr/bin/python3 /opt/project-history-gc/gc.py
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=60
+NoNewPrivileges=true
