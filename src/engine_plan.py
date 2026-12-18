@@ -5,7 +5,7 @@ from contextlib import closing
 from codex_plan import plan as codex
 from omp_plan import plan as omp
 from claude_plan import plan as claude
-from config import runtime_config
+from config import runtime_config, protected_target
 def dispatch(agent,path,cfg):
  H=cfg.agent_home
  if agent=='codex': return codex(H/'.codex',path)
@@ -23,7 +23,9 @@ def main(cfg=None):
   rows=c.execute('select agent,path from observations where last_seen-first_missing>=? and last_seen>=?',(cfg.missing_days*86400,now-cfg.max_gap_hours*3600)).fetchall()
   for agent,path in rows:
    count+=1
-   try: result=dispatch(agent,path,cfg)
+   try:
+    if protected_target(path,cfg): result={'blocked':True,'reason':'protected path'}
+    else: result=dispatch(agent,path,cfg)
    except (OSError,ValueError,sqlite3.Error) as e: result={'blocked':True,'error_type':type(e).__name__}
    print(json.dumps({'agent':agent,'path':path,'plan':result,'apply':False}))
  print('ENGINE_READONLY_CANDIDATES',count)

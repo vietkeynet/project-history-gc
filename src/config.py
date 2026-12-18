@@ -34,3 +34,10 @@ def load(filename):
 
 def runtime_config():
  return load(os.environ["PROJECT_HISTORY_GC_CONFIG"])
+
+
+def protected_target(value,cfg):
+ try: p=path(value)
+ except (ValueError,OSError): return True
+ if p==Path('/') or p==Path('/mnt'): return True
+ return any(p==r or r in p.parents or p in r.parents for r in cfg.protected_roots) or any(p==r or p in r.parents for r in cfg.storage_roots)

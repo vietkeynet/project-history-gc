@@ -1,8 +1,10 @@
 import os, pathlib, sqlite3, time, subprocess, json
-H=pathlib.Path.home(); now=int(time.time()); root=pathlib.Path('/mnt/project-storage')
-if subprocess.run(['findmnt','-n','-t','nfs,nfs4','--mountpoint',str(root)],stdout=subprocess.DEVNULL).returncode: raise SystemExit('SKIP: NFS unavailable')
-try: shared=list(root.iterdir())+list((root/"projects").iterdir())
-except OSError: raise SystemExit('SKIP: NFS inaccessible')
+from config import runtime_config, protected_target
+cfg=runtime_config(); H=cfg.agent_home; now=int(time.time()); shared=[]
+for root in cfg.storage_roots:
+ if subprocess.run(['findmnt','-n','-t','nfs,nfs4','--mountpoint',str(root)],stdout=subprocess.DEVNULL,timeout=5).returncode: raise SystemExit('SKIP: NFS unavailable')
+ try: shared.extend(list(root.iterdir())+list((root/'projects').iterdir()))
+ except OSError: raise SystemExit('SKIP: NFS inaccessible')
 import re, urllib.parse
 
 def identity(url):
@@ -34,7 +36,7 @@ for p in shared:
 print('GIT_IDENTITIES_INDEXED',len(index),'REPOSITORIES',sum(map(len,index.values())),'UNRESOLVED',len(unresolved))
 active=subprocess.check_output(["ps","-u",str(os.getuid()),"-o","comm="],text=True).lower().splitlines()
 print("ACTIVE_AGENTS", [x for x in active if any(a in x for a in ("claude","codex","opencode","omp"))])
-r=sqlite3.connect('/var/lib/project-history-gc/registry.sqlite'); r.execute('create table if not exists observations(agent text,path text,first_missing integer,last_seen integer,primary key(agent,path))')
+r=sqlite3.connect(cfg.registry_dir/'registry.sqlite'); r.execute('create table if not exists observations(agent text,path text,first_missing integer,last_seen integer,primary key(agent,path))')
 r.execute("create table if not exists repository_locations(identity text,path text,first_seen integer,last_seen integer,primary key(identity,path))")
 r.execute("create table if not exists relocation_candidates(agent text,old_path text,new_path text,identity text,last_seen integer,primary key(agent,old_path,new_path))")
 for key,locations in index.items():
@@ -72,7 +74,7 @@ for agent,rel,q in queries:
  for s in paths:
   if not s or not s.startswith('/'): continue
   p=pathlib.Path(s)
-  if p in [H,pathlib.Path('/'),pathlib.Path('/tmp'),root] or str(p).startswith('/data/'): status='PROTECTED_OR_MIGRATION_UNKNOWN'
+  if protected_target(s,cfg): status='PROTECTED_OR_MIGRATION_UNKNOWN'
   else:
    try: p.stat(); status='EXISTS'
    except FileNotFoundError: status='POSSIBLE_RELOCATION' if any(x.name.casefold()==p.name.casefold() for x in shared) else 'MISSING_UNVERIFIED'
@@ -83,12 +85,12 @@ for agent,rel,q in queries:
    for key in origins.get(s,set()):
     for location in index.get(key,[]):
      r.execute('insert or replace into relocation_candidates values(?,?,?,?,?)',(agent,s,location,key,now))
-  elif status in ('POSSIBLE_RELOCATION','PROTECTED_OR_MIGRATION_UNKNOWN') and p not in [H,pathlib.Path('/'),pathlib.Path('/tmp'),root]:
+  elif status in ('POSSIBLE_RELOCATION','PROTECTED_OR_MIGRATION_UNKNOWN') and p not in (H,pathlib.Path('/'),pathlib.Path('/tmp'),*cfg.storage_roots):
    for location in shared:
     if location.name.casefold()==p.name.casefold() and str(location)!=s:
      r.execute('insert or replace into relocation_candidates values(?,?,?,?,?)',(agent,s,str(location),None,now))
   if status=='MISSING_UNVERIFIED':
-   r.execute('insert into observations values(?,?,?,?) on conflict(agent,path) do update set first_missing=case when excluded.last_seen-observations.last_seen>129600 then excluded.first_missing else observations.first_missing end,last_seen=excluded.last_seen',(agent,s,now,now)); first=r.execute('select first_missing from observations where agent=? and path=?',(agent,s)).fetchone()[0]; status='REVIEW_REQUIRED' if now-first>=604800 else status
+   r.execute('insert into observations values(?,?,?,?) on conflict(agent,path) do update set first_missing=case when excluded.last_seen-observations.last_seen>? then excluded.first_missing else observations.first_missing end,last_seen=excluded.last_seen',(agent,s,now,now,cfg.max_gap_hours*3600)); first=r.execute('select first_missing from observations where agent=? and path=?',(agent,s)).fetchone()[0]; status='REVIEW_REQUIRED' if now-first>=cfg.missing_days*86400 else status
   else: r.execute('delete from observations where agent=? and path=?',(agent,s))
   print(json.dumps({'agent':agent,'path':s,'status':status},ensure_ascii=False))
 r.commit(); r.close()
