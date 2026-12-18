@@ -30,3 +30,7 @@ def load(filename):
  days=raw.get('missing_days',7); gap=raw.get('max_gap_hours',36)
  if type(days) is not int or days<7 or type(gap) is not int or not 1<=gap<=36: raise ValueError('unsafe observation window')
  return Config(storage,tuple(dict.fromkeys((*protected,home,registry,Path('/tmp'),Path('/data')))),home,registry,days,gap)
+
+
+def runtime_config():
+ return load(os.environ["PROJECT_HISTORY_GC_CONFIG"])

@@ -35,3 +35,5 @@ Không có telemetry hoặc chức năng tải lịch sử lên mạng. Registry
 ## Lộ trình
 
 Xem [roadmap song ngữ](docs/ROADMAP.md). Xóa production, tương thích schema, khóa vòng đời đầy đủ, đóng gói và thu hồi dung lượng an toàn còn đang phát triển.
+
+Tích hợp cấu hình (nhánh phát triển): đặt `PROJECT_HISTORY_GC_CONFIG` trỏ đến file JSON hợp lệ (xem `examples/config.json`) trước khi gọi planner, Safety Gate hoặc launcher. Module khảo sát project chưa tích hợp; không dùng chung registry giữa các cấu hình khác nhau.
