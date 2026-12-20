@@ -12,13 +12,20 @@ class Config:
  max_gap_hours: int
 
 def path(value):
- if not isinstance(value,str) or not value.startswith('/') or os.path.normpath(value)!=value: raise ValueError('absolute normalized path required')
+ if not isinstance(value,str) or not value.startswith('/') or value.startswith('//') or os.path.normpath(value)!=value: raise ValueError('absolute normalized path required')
  p=Path(value)
  if any(x.is_symlink() for x in (p,*p.parents)): raise ValueError('symlink path rejected')
  return p
 
+def unique_keys(pairs):
+ result={}
+ for key,value in pairs:
+  if key in result: raise ValueError('duplicate configuration key')
+  result[key]=value
+ return result
+
 def load(filename):
- with open(filename) as f: raw=json.load(f)
+ with open(filename,encoding='utf-8') as f: raw=json.load(f,object_pairs_hook=unique_keys)
  allowed={'storage_roots','protected_roots','agent_home','registry_dir','missing_days','max_gap_hours','mode'}
  if not isinstance(raw,dict) or set(raw)-allowed or raw.get('mode','audit')!='audit': raise ValueError('unsupported configuration or mode')
  def roots(key):
