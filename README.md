@@ -43,3 +43,5 @@ See [roadmap](docs/ROADMAP.md). Production deletion, complete schema compatibili
 Configuration integration (development branch): set `PROJECT_HISTORY_GC_CONFIG` to an absolute path to a validated JSON configuration (see `examples/config.json`) before invoking the planner, safety gate or optional launcher. Discovery integration is pending; do not mix registries from different configurations.
 
 Discovery now uses the same configuration as the planner and checks every configured NFS root before recording observations. Protected targets are excluded from planning, including descendants of the agent home. Selective deletion remains experimental and disconnected.
+
+Project-scoped review-only receipts: [review workflow](docs/PROJECT_REVIEW.md). No deletion authorization.

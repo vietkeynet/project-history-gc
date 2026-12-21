@@ -39,3 +39,5 @@ Xem [roadmap song ngữ](docs/ROADMAP.md). Xóa production, tương thích schem
 Tích hợp cấu hình (nhánh phát triển): đặt `PROJECT_HISTORY_GC_CONFIG` trỏ đến file JSON hợp lệ (xem `examples/config.json`) trước khi gọi planner, Safety Gate hoặc launcher. Module khảo sát project chưa tích hợp; không dùng chung registry giữa các cấu hình khác nhau.
 
 Khảo sát project đã dùng chung cấu hình với planner và kiểm tra mọi NFS root trước khi ghi nhận quan sát. Planner loại trừ đường dẫn được bảo vệ, kể cả thư mục con của agent home. Hàm xóa thử nghiệm vẫn chưa tích hợp.
+
+Xét duyệt từng project ở chế độ chỉ đọc: [quy trình xác nhận](docs/PROJECT_REVIEW.md). Chưa cấp quyền xóa lịch sử.
