@@ -1,0 +1,9 @@
+{
+  "mode": "audit",
+  "storage_roots": ["/mnt/project-storage"],
+  "protected_roots": ["/data", "/tmp"],
+  "agent_home": "/home/example",
+  "registry_dir": "/var/lib/project-history-gc",
+  "missing_days": 7,
+  "max_gap_hours": 36
+}
