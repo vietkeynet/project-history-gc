@@ -29,3 +29,11 @@ with tempfile.TemporaryDirectory() as d:
  except RuntimeError: pass
  else: raise AssertionError('apply allowed')
  print('CONFIGURED_APPLY_DISABLED_PASS')
+ # A timed-out repository probe makes the inventory incomplete: never record an orphan.
+ registry2=p/'registry-timeout'; registry2.mkdir()
+ settings=json.loads(cfg.read_text()); settings['registry_dir']=str(registry2); cfg.write_text(json.dumps(settings))
+ slowgit=bin/'git'; slowgit.write_text('#!/bin/sh\nexec sleep 8\n'); slowgit.chmod(0o700)
+ result=subprocess.run([sys.executable,str(script)],env=env,capture_output=True,text=True,timeout=10)
+ assert result.returncode != 0 and 'SKIP: audit timeout' in result.stderr, (result.stdout,result.stderr)
+ assert not (registry2/'registry.sqlite').exists()
+ print('GIT_TIMEOUT_FAIL_CLOSED_PASS')

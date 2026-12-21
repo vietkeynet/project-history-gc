@@ -1,9 +1,22 @@
 import os, pathlib, sqlite3, time, subprocess, json
 from config import runtime_config, protected_target
+# Leave headroom for the service's 60-second external timeout. Filesystem
+# calls can still block in the kernel; never treat an incomplete scan as proof.
+deadline=time.monotonic()+45
+def budget(limit=45):
+ remaining=deadline-time.monotonic()
+ if remaining<=0: raise SystemExit('SKIP: audit timeout')
+ return min(limit,remaining)
+
 cfg=runtime_config(); H=cfg.agent_home; now=int(time.time()); shared=[]
 for root in cfg.storage_roots:
- if subprocess.run(['findmnt','-n','-t','nfs,nfs4','--mountpoint',str(root)],stdout=subprocess.DEVNULL,timeout=5).returncode: raise SystemExit('SKIP: NFS unavailable')
- try: shared.extend(list(root.iterdir())+list((root/'projects').iterdir()))
+ try:
+  if subprocess.run(['findmnt','-n','-t','nfs,nfs4','--mountpoint',str(root)],stdout=subprocess.DEVNULL,timeout=budget(5)).returncode: raise SystemExit('SKIP: NFS unavailable')
+ except subprocess.TimeoutExpired: raise SystemExit('SKIP: audit timeout')
+ try:
+  for base in (root,root/'projects'):
+   for entry in base.iterdir():
+    budget(); shared.append(entry)
  except OSError: raise SystemExit('SKIP: NFS inaccessible')
 import re, urllib.parse
 
@@ -21,12 +34,14 @@ def identity(url):
 
 def git_id(p):
  try:
-  v=subprocess.run(['git','-c','safe.directory='+str(p),'-C',str(p),'config','--local','--get','remote.origin.url'],capture_output=True,text=True,timeout=3)
+  v=subprocess.run(['git','-c','safe.directory='+str(p),'-C',str(p),'config','--local','--get','remote.origin.url'],capture_output=True,text=True,timeout=budget(3))
   return identity(v.stdout) if v.returncode==0 else None
- except (OSError,subprocess.TimeoutExpired,ValueError): return None
+ except subprocess.TimeoutExpired: raise SystemExit('SKIP: audit timeout')
+ except (OSError,ValueError): return None
 index={}
 unresolved=[]
 for p in shared:
+ budget()
  try:
   if (p/'.git').exists():
    key=git_id(p)
@@ -34,26 +49,33 @@ for p in shared:
    else: unresolved.append(str(p))
  except OSError: continue
 print('GIT_IDENTITIES_INDEXED',len(index),'REPOSITORIES',sum(map(len,index.values())),'UNRESOLVED',len(unresolved))
-active=subprocess.check_output(["ps","-u",str(os.getuid()),"-o","comm="],text=True).lower().splitlines()
+try: active=subprocess.check_output(["ps","-u",str(os.getuid()),"-o","comm="],text=True,timeout=budget(5)).lower().splitlines()
+except subprocess.TimeoutExpired: raise SystemExit("SKIP: audit timeout")
+budget()
 print("ACTIVE_AGENTS", [x for x in active if any(a in x for a in ("claude","codex","opencode","omp"))])
 r=sqlite3.connect(cfg.registry_dir/'registry.sqlite'); r.execute('create table if not exists observations(agent text,path text,first_missing integer,last_seen integer,primary key(agent,path))')
 r.execute("create table if not exists repository_locations(identity text,path text,first_seen integer,last_seen integer,primary key(identity,path))")
 r.execute("create table if not exists relocation_candidates(agent text,old_path text,new_path text,identity text,last_seen integer,primary key(agent,old_path,new_path))")
 for key,locations in index.items():
  for location in locations:
+  budget()
   r.execute("insert into repository_locations values(?,?,?,?) on conflict(identity,path) do update set last_seen=excluded.last_seen",(key,location,now,now))
 queries=[('opencode','.local/share/opencode/opencode.db','select worktree from project union select directory from session union select directory from session_v2'),('codex','.codex/state_5.sqlite','select distinct cwd from threads'),('omp','.omp/agent/agent.db','select distinct cwd from threads')]
 def claude_paths():
  for d in (H/'.claude/projects').glob('*'):
+  budget()
   for f in d.glob('*.jsonl'):
+   budget()
    try:
     with f.open() as stream:
      for line in stream:
+      budget()
       row=json.loads(line)
       if isinstance(row.get('cwd'),str): yield row['cwd']; break
    except (OSError,ValueError): continue
 queries.append(('claude',None,None))
 for agent,rel,q in queries:
+ budget()
  if rel is None: paths=set(claude_paths())
  else:
   p=H/rel
@@ -66,12 +88,14 @@ for agent,rel,q in queries:
   try:
    with sqlite3.connect((H/rel).as_uri()+'?mode=ro',uri=True,timeout=2) as c:
     for cwd,url in c.execute('select cwd,git_origin_url from threads where git_origin_url is not null'):
+     budget()
      try:
       key=identity(url)
       if key: origins.setdefault(cwd,set()).add(key)
      except ValueError: continue
   except sqlite3.Error: pass
  for s in paths:
+  budget()
   if not s or not s.startswith('/'): continue
   p=pathlib.Path(s)
   if protected_target(s,cfg): status='PROTECTED_OR_MIGRATION_UNKNOWN'
@@ -93,5 +117,6 @@ for agent,rel,q in queries:
    r.execute('insert into observations values(?,?,?,?) on conflict(agent,path) do update set first_missing=case when excluded.last_seen-observations.last_seen>? then excluded.first_missing else observations.first_missing end,last_seen=excluded.last_seen',(agent,s,now,now,cfg.max_gap_hours*3600)); first=r.execute('select first_missing from observations where agent=? and path=?',(agent,s)).fetchone()[0]; status='REVIEW_REQUIRED' if now-first>=cfg.missing_days*86400 else status
   else: r.execute('delete from observations where agent=? and path=?',(agent,s))
   print(json.dumps({'agent':agent,'path':s,'status':status},ensure_ascii=False))
+budget()
 r.commit(); r.close()
 print('AUDIT_ONLY: no history deleted')
